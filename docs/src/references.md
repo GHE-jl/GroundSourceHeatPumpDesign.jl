@@ -7,8 +7,7 @@ The methods implemented in this package draw on the following sources.
 - **Pasquier, P., Marcotte, D., Bernier, M., & Kummert, M.** (2013). Simulation of ground-coupled
   heat pump systems using a spectral approach. *Proceedings of BS2013*, 2691–2698.
   Source of the fractional, time-averaged heat pump staging count used by
-  [`n_active_heat_pumps`](@ref), and the correction scheme planned for source-side load shaving
-  (see the README's "Simulation cases" section, case 3).
+  [`n_active_heat_pumps`](@ref).
 
 ## Building load profile
 

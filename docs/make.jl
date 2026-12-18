@@ -34,4 +34,5 @@ makedocs(;
 deploydocs(;
     repo = "github.com/GHE-jl/GroundSourceHeatPumpDesign.jl",
     devbranch = "main",
+    versions = nothing,
 )

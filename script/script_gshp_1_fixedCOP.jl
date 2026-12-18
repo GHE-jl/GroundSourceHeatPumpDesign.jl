@@ -1,5 +1,5 @@
 # GSHP simulation, case 1 (simplest): fixed (temperature-independent) COP/CAP, stationary
-# (constant flow rate) ground response, no source-side load shaving. This is `gshp_simulation`'s
+# (constant flow rate) ground response. This is `gshp_simulation`'s
 # fixed-COP method (see its docstring).
 
 using Pkg; Pkg.activate(@__DIR__)

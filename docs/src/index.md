@@ -4,6 +4,8 @@ CurrentModule = GroundSourceHeatPumpDesign
 
 # GroundSourceHeatPumpDesign.jl
 
+These docs follow the latest release on main.
+
 *Heat pump modelling for ground-source heat pump (GSHP) systems, part of the GHE.jl ecosystem.*
 
 This package sits at the same level as
@@ -11,12 +13,6 @@ This package sits at the same level as
 [`ThermalResponseTest.jl`](https://GHE-jl.github.io/ThermalResponseTest.jl), and like them depends
 on [`GroundHeatExchanger.jl`](https://github.com/GHE-jl/GroundHeatExchanger.jl) for the ground-side
 physics. Its own heat pump/load layer has no ground-physics dependency and can be used on its own.
-
-!!! note "Early / in-development package"
-    This package is at an early stage: it currently provides heat pump performance interpolation,
-    building-to-ground load conversion and a GSHP simulation workflow without a full outer
-    iteration.
-    Expect the public API to change without notice until the package reaches a tagged release.
 
 ## What it does today
 
@@ -32,14 +28,13 @@ physics. Its own heat pump/load layer has no ground-physics dependency and can b
   capacity-capped).
 - **[`gshp_simulation`](@ref)** — a GSHP simulation combining the above with
   [`GroundHeatExchanger.jl`](https://github.com/GHE-jl/GroundHeatExchanger.jl)'s g-function and
-  effective borehole resistance: fixed or curve-based COP/CAP, part-load degradation, constant or
-  non-stationary flow rate, source-side mitigation to respect the operating limits, and effective
-  borehole resistance at the fluid temperature. Plus [`n_active_heat_pumps`](@ref),
+  effective borehole resistance: fixed or curve-based COP/CAP, part-load degradation, constant flow
+  rate, and effective borehole resistance at the fluid temperature. Plus [`n_active_heat_pumps`](@ref),
   [`part_load_COP`](@ref), [`pumping_power`](@ref), [`unmet_hours`](@ref), [`annual_drift`](@ref),
   [`thermal_energy`](@ref) and [`report_gshp_simulation`](@ref) (electricity, ground load
   imbalance and seasonal performance factors) for reporting. Implemented as multiple methods of
-  increasing complexity — see the `script/script_gshp_*.jl` examples, and the [Conventions](https://github.com/GHE-jl/GroundSourceHeatPumpDesign.jl#conventions)
-  section of the README for the sign convention and nomenclature used throughout.
+  increasing complexity — see the `script/script_gshp_*.jl` examples, and the [Conventions](@ref) for the sign
+  convention and nomenclature used throughout.
 
 ## Where to next
 

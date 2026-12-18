@@ -3,8 +3,8 @@
 #   - 1D: CAP/COP as a function of source EFT only (Tsrc_grid, CAP_vec, COP_vec)
 #   - 2D: CAP/COP as a function of source AND load EFT (Tsrc_grid, Tload_grid, CAP_table, COP_table)
 # No building or ground load conversion here (see script_thermal_loads.jl for that), this script is
-# only about converting the operating temperature to CAP and COP. See the README's "Conventions"
-# section for the sign convention and EFT nomenclature.
+# only about converting the operating temperature to CAP and COP. See the "Conventions"
+# section of the documentation (Modeling theory) for the sign convention and EFT nomenclature.
 
 using Pkg; Pkg.activate(@__DIR__)
 # Pkg.instantiate() # Once per machine, to install dependencies in the local environment
@@ -32,7 +32,7 @@ Tsrc_cool_fine = collect(range(Tsrc_grid_cool[1]-10, Tsrc_grid_cool[end]+10, len
 CAP_heat_fine, COP_heat_fine = heat_pump_performance(Tsrc_heat_fine, perf_heating_1d...)
 CAP_cool_fine, COP_cool_fine = heat_pump_performance(Tsrc_cool_fine, perf_cooling_1d...)
 
-# Plotting the 1D overload results. It shows that CAP and COP fits on the specified curves.
+# Plotting the 1D overload results. It shows that CAP and COP fit on the specified curves.
 fig1 = Figure()
 
 ax1 = Axis(fig1[1, 1], xlabel="Source EFT [°C]", ylabel="CAP [kW]", title="Heating capacity (1D)")

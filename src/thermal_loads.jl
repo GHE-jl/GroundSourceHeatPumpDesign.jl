@@ -12,7 +12,7 @@ Convert a building thermal load to the corresponding ground thermal load, with t
 The base conversion: `Qg = -Qb * (1 - 1 / COP_heating)` for heating, and
 `Qg = -Qb * (1 + 1 / COP_cooling)` for cooling. `COP_heating` and `COP_cooling` are a single nominal
 value, or, if `Qb` is a vector, can also be vectors of the same length (a per-time-step COP, e.g.
-read [`heat_pump_performance`](@ref) beforehand). Returns `Qg` (there is no unmet load without a
+read off [`heat_pump_performance`](@ref) beforehand). Returns `Qg` (there is no unmet load without a
 capacity limit, so no Qb_unmet or Qb_hp).
 
 # Method 2: fixed COP, capacity-capped: `ground_load(Qb, COP_heating, COP_cooling,

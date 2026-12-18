@@ -1,9 +1,10 @@
 # GSHP simulation, case 2: temperature-dependent COP/CAP (heat_pump_performance curves),
-# stationary (constant flow rate) ground response, no source-side load shaving. This is
+# stationary (constant flow rate) ground response. This is
 # `gshp_simulation`'s curve-based method — see its docstring for how the chicken-and-egg problem
-# (the source EFT isn't known until the ground response is simulated) is resolved with a single,
-# non-iterative pass. See script_gshp_1_fixedCOP.jl for the simpler, fixed-COP counterpart, and the
-# README's "Conventions" section for the sign convention and T_in/T_out nomenclature.
+# (the source EFT isn't known until the ground response is simulated) is resolved with a small
+# fixed-point loop, alternating the curve-based conversion with the ground response until T_out
+# stops moving (at most 5 iterations). See script_gshp_1_fixedCOP.jl for the simpler, fixed-COP counterpart, and the
+# "Conventions" section of the documentation (Modeling theory) for the sign convention and T_in/T_out nomenclature.
 
 using Pkg; Pkg.activate(@__DIR__)
 # Pkg.instantiate() # Once per machine, to install dependencies in the local environment

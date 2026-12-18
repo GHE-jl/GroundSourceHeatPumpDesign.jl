@@ -4,6 +4,28 @@ CurrentModule = GroundSourceHeatPumpDesign
 
 # Modeling theory
 
+## Conventions
+
+- **Sides**: The building is the **load** side, and the ground is the **source** side.
+- **Sign convention**: A building load `Qb` is positive when the building is heating (winter) and
+  negative when it is cooling (summer). The corresponding ground load `Qg` is negative when the
+  ground is cooling (heat extracted from it, building heating) and positive when the ground is
+  heating (heat rejected to it, building cooling). See [`ground_load`](@ref).
+- **Nomenclature**: The fluid circuits of a ground source heat pump system are:
+  - Load side (building -> condenser of the heat pump): `EWT_b = LWT_l` and `LWT_b = EWT_l` (`b`
+    for the building, `l` for the load at the condenser). The heat pump's leaving load-side
+    temperature is the building entering temperature, and vice versa.
+  - Source side (evaporator of the heat pump -> ground): `LWT_s = EWT_g = T_in` and
+    `EWT_s = LWT_g = T_out` (`s` for the source at the evaporator, `g` for the ground). The fluid
+    leaving the heat pump's source side enters the GHE (`T_in`), and vice versa. This package
+    considers a 100% efficiency if a secondary heat exchanger is present in the ground loop.
+  - The COP/CAP curves are indexed by `EWT_s` (`T_out`). The operating temperature limits are
+    checked, seen from the ground, at `Tlim_at = :inlet` (default, `T_in = LWT_s`), `:outlet`
+    (`T_out = EWT_s`) or `:mean`.
+- **Auxiliary**: unmet **building**-side demand covered by a separate system (boiler, electric
+  resistance, cooling tower, air-source heat pump, etc.), given by the `Qb_unmet` vector of
+  [`ground_load`](@ref).
+
 ## Heat pump performance interpolation
 
 Manufacturer capacity (CAP) and coefficient of performance (COP) data are given at discrete
@@ -34,7 +56,7 @@ f(T_{src}, T_{load}) = (1-w_x)(1-w_y)f_{11} + (1-w_x)w_y f_{12} + w_x(1-w_y)f_{2
 
 ## Building load to ground load conversion
 
-[`ground_load`](@ref)'s sign convention (see the README's "Conventions" section) follows directly
+[`ground_load`](@ref)'s sign convention (see [Conventions](@ref)) follows directly
 from an energy balance across the heat pump. In heating mode, the building load `Qb > 0` is met by
 compressor work `W` plus heat drawn from the ground loop (`-Qg`, since `Qg < 0` when the ground is
 being cooled): `Qb = W - Qg`. With `COP_heating = Qb / W`:
@@ -101,6 +123,39 @@ steady state. With the part-load ratio `PLR = n - ⌊n⌋` and a degradation coe
 The `⌊n⌋` units at full load keep their COP, and only the cycling one is degraded. With `C_d = 0`
 (the default of every [`gshp_simulation`](@ref) case), `COP_eff = COP`.
 
+## Simulation cases
+
+[`gshp_simulation`](@ref) is one function name with one method per case, dispatched on the
+arguments (a fixed COP/CAP is passed as plain numbers, a temperature-dependent one as
+[`heat_pump_performance`](@ref)-style curves). Within a case, the base method takes an
+already-computed g-function and effective borehole resistance (reuse it when calling
+`gshp_simulation` repeatedly for the same field, since building those is the expensive part); the
+other takes the field's raw geometry, soil and pipe inputs, computes them once, and delegates to
+the first.
+
+| Case | Script | Model |
+|---|---|---|
+| 1 | `script_gshp_1_fixedCOP.jl` | Fixed COP/CAP, constant flow rate |
+| 2 | `script_gshp_2_variableCOP.jl` | Temperature-dependent COP/CAP curves, constant flow rate |
+
+Options common to every case:
+
+- `Cd`: part-load degradation coefficient (default `0`, none), see [Part-load degradation](@ref).
+  With `Cd > 0`, the degraded COP is used in the building-to-ground conversion.
+- `fluid` (raw-input methods), e.g. `(:MPG, 20)`: the fluid properties and `Rb*` are recalculated
+  at the mean fluid temperature, see
+  [Effective borehole resistance at the fluid temperature](@ref). Near 0 °C with a glycol mix, the
+  viscosity increases markedly and the flow can become laminar, raising `Rb*`. The fluid heat
+  capacity of the inlet/outlet split stays at the given value.
+- `η_pump` (raw-input methods): pump efficiency of the pumping power `P_pump` (default `0.5`), see
+  [Pumping power and performance indicators](@ref).
+
+[`report_gshp_simulation`](@ref)`(res, Qb, Tlim, steps_per_year)` reports every case from the
+output of `gshp_simulation`: temperatures and hours outside the limits, energy and peak power of
+the building, heat pumps, auxiliary systems and ground, the electricity of the heat pumps
+(`|Qb_hp| / COP_actual`) and of the pump, the annual ground load imbalance, and the seasonal
+performance factors of the heat pumps and of the heat pumps with the pumping.
+
 ## GSHP simulation, without a full outer iteration
 
 Simulating the ground temperature needs the ground load, which itself depends on the source EFT
@@ -120,42 +175,16 @@ it can, rather than iterating the whole pipeline:
   cap (mirroring `fNSCiter.m`'s identically-capped loop, which recomputes COP/CAP from the current
   source EFT every pass). [`n_active_heat_pumps`](@ref) then reports the number of units operating
   and the COP actually achieved at that converged EFT, self-consistently.
-- With a **non-stationary** flow rate (case 3), the active flow rate at each time step is picked
-  from the ground load alone, never from the simulated temperature, so it stays a single pass. With
-  the COP/CAP curves (case 3b), the same fixed-point loop as case 2 is used; after the first
-  iteration, a flow rate can only increase, so that the switching between the discrete flow rates
-  does not prevent the convergence.
 
 The fluid temperatures come from the ground temperature at the borehole wall and the effective
-borehole resistance (or, for the non-stationary cases, from the outlet response of each flow rate):
+borehole resistance:
 
 ```math
 T_{out} = T_0 + Q_g * h_{out}, \qquad T_{in} = T_{out} + \frac{Q_g}{n_b \dot V \rho_f c_f}
 ```
 
-with `*` the temporal superposition and, for `outlet_model = :resistance`,
+with `*` the temporal superposition and
 `h_out = (Rb* + g) / (n_b H) - 1 / (2 n_b V̇ ρ_f c_f)`.
-
-## Source-side mitigation
-
-With operating limits `Tlim` (cases 4 and 5), the temperature at `Tlim_at` (seen from the ground:
-`:inlet` = `T_in`, the default; `:outlet` = `T_out`; `:mean`) is computed, and at the time steps
-where it leaves the limits the ground load is corrected following Pasquier et al. (2013):
-
-```math
-\Delta Q_g(t) = \frac{T_{lim} - T(t)}{a}, \qquad
-a = \frac{R_b^* + g(\Delta t)}{n_b H} + \frac{w - 1/2}{n_b \dot V \rho_f c_f}
-```
-
-where `a` is the temperature response to a unit load over one time step, and `w = 1, 0, 1/2` for
-`:inlet`, `:outlet`, `:mean`. The correction only shaves the load toward zero (never reverses it).
-Since the later time steps feel the corrected load, the temperature is recomputed and the
-correction repeated until the temperature sits on the limit, which takes a few passes. The shaved
-part `Qs_unmet = Qg_hp - Qg` must be covered on the source side (e.g. a boiler or a dry cooler).
-
-In case 5, before the mitigation, the largest flow rate is forced at the time steps where the
-temperature is within `T_margin` of the limits (as in `fNSCiter.m`): the bigger flow rate reduces
-the `T_in`/`T_out` split, so that less load has to be shaved.
 
 ## Effective borehole resistance at the fluid temperature
 
@@ -167,8 +196,7 @@ temperature instantaneously, its change is added as a resistance at each time st
 T_f(t) = T_0 + Q_g * \frac{R_b^*(T_0) + g}{n_b H} + Q_g(t)\,\frac{R_b^*(T_f(t)) - R_b^*(T_0)}{n_b H}
 ```
 
-and the simulation is repeated until `T_f` changes by less than `tol` (a few passes). For the
-non-stationary flow, the same holds with `Rb*` of the active flow rate.
+and the simulation is repeated until `T_f` changes by less than `tol` (a few passes).
 
 ## Pumping power and performance indicators
 

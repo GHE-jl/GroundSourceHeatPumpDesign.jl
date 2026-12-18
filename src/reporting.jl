@@ -54,7 +54,7 @@ Electrical power of the circulation pump of a borehole field with single U-loops
 pressure drop of one U-loop is given by the Darcy-Weisbach equation over the pipe length `2H`, plus
 the minor losses of one 180° bend at the bottom and two 90° elbows at the top:
 `ΔP = (f·2H/(2ri) + K)·ρf·v²/2`, with `v = V/(π·ri²)` and the Darcy friction factor `f`
-([`friction_factor_Colebrook_White`](@ref), `64/Re` in laminar flow). The field power is
+(`friction_factor_Colebrook_White`, `64/Re` in laminar flow). The field power is
 `P = ΔP·nb·V/η`, which is the same as the pressure drop over the whole length of the field
 (`2H·nb`) for the flow rate of one borehole. The headers and the horizontal pipes are not included.
 # Arguments
@@ -107,8 +107,8 @@ available in it.
 # Keywords
     - `Tlim_at`: Where `Tlim` is checked, seen from the ground: `:inlet` (`T_in`, heat-pump LFT,
         default), `:outlet` (`T_out`, heat-pump EFT) or `:mean`
-    - `Qs_unmet`: Ground load shaved by the source-side mitigation (output of
-        [`gshp_simulation`](@ref) with `Tlim`), time series [W]
+    - `Qs_unmet`: Ground load covered by a source-side auxiliary system (same sign convention as
+        `Qg`), time series [W]
     - `COP_actual`: Effective COP of the heat pumps, time series [-]
     - `P_pump`: Pumping power, time series [W] (see [`pumping_power`](@ref))
 """
@@ -195,7 +195,8 @@ end
 function report_gshp_simulation(res::NamedTuple, Qb::AbstractVector{<:Real},
     Tlim::AbstractVector{<:Real}, steps_per_year::Integer; Tlim_at::Symbol=:inlet)
     return report_gshp_simulation(res.T_in, res.T_out, Qb, res.Qb_hp, res.Qb_unmet, res.Qg, Tlim,
-        steps_per_year; Tlim_at, Qs_unmet=any(!=(0), res.Qs_unmet) ? res.Qs_unmet : nothing,
+        steps_per_year; Tlim_at,
+        Qs_unmet=haskey(res, :Qs_unmet) && any(!=(0), res.Qs_unmet) ? res.Qs_unmet : nothing,
         COP_actual=res.COP_actual,
         P_pump=get(res, :P_pump, nothing))
 end

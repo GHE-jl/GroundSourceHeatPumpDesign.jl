@@ -363,51 +363,8 @@ using GroundSourceHeatPumpDesign
             @test all(res_2units.Qb_unmet .== 0.0)
         end
 
-        @testset "fixed COP, non-stationary flow" begin
-            ΔT_target = 4.0 # K
-
-            # A single candidate must reduce exactly to the stationary case
-            res_ns = gshp_simulation(t, Qb, 4.0, 5.0, 10_000.0, 12_000.0, 1, xy, rb, H, D, ks, Cs,
-                s, ro, ri, kg, kp, kf, cf, ρf, μf, [V], ΔT_target, T0)
-            res_s = gshp_simulation(t, Qb, 4.0, 5.0, 10_000.0, 12_000.0, 1, xy, rb, H, D, ks, Cs, s,
-                ro, ri, kg, kp, kf, cf, ρf, μf, V, T0)
-            @test res_ns.T_in ≈ res_s.T_in
-            @test res_ns.T_out ≈ res_s.T_out
-            @test all(res_ns.V_t .== V)
-
-            # Multiple candidates: the state actually picked at each step is one of them, and the
-            # active flow rate tracks the load (bigger |Qg| -> bigger flow, up to the largest
-            # candidate), which is exactly the mechanism that should shrink the T_in/T_out split.
-            V_candidates = [0.25, 0.30, 0.35] ./ 1000 # 15/18/21 L/min per borehole
-            res = gshp_simulation(t, Qb, 4.0, 5.0, 10_000.0, 12_000.0, 1, xy, rb, H, D, ks, Cs, s,
-                ro, ri, kg, kp, kf, cf, ρf, μf, V_candidates, ΔT_target, T0)
-            @test length(res.T_in) == nt
-            @test length(res.T_out) == nt
-            @test all(v -> v in V_candidates, res.V_t)
-            @test length(res.Rbe) == length(V_candidates)
-
-            # Same ground loads but forced onto the lowest vs. the highest candidate: the smaller
-            # flow rate must show a larger inlet/outlet split for the same load.
-            res_low = gshp_simulation(t, Qb, 4.0, 5.0, 10_000.0, 12_000.0, 1, xy, rb, H, D, ks, Cs,
-                s, ro, ri, kg, kp, kf, cf, ρf, μf, [V_candidates[1]], ΔT_target, T0)
-            res_high = gshp_simulation(t, Qb, 4.0, 5.0, 10_000.0, 12_000.0, 1, xy, rb, H, D, ks, Cs,
-                s, ro, ri, kg, kp, kf, cf, ρf, μf, [V_candidates[end]], ΔT_target, T0)
-            ΔT_low = abs.(res_low.T_in .- res_low.T_out)
-            ΔT_high = abs.(res_high.T_in .- res_high.T_out)
-            @test all(ΔT_high .<= ΔT_low .+ 1e-9)
-            @test maximum(ΔT_high) < maximum(ΔT_low)
-
-            # The precomputed-outlet-response method reproduces the raw-input method
-            res_base = gshp_simulation(t, Qb, 4.0, 5.0, 10_000.0, 12_000.0, 1, 1, res.h_out, cf,
-                ρf, V_candidates, ΔT_target, T0)
-            @test res_base.T_out ≈ res.T_out
-            @test_throws ArgumentError gshp_simulation(t, Qb, 4.0, 5.0, 10_000.0, 12_000.0, 1, 1,
-                res.h_out, cf, ρf, reverse(V_candidates), ΔT_target, T0)
-        end
-
         perf_heating = ([-5.0, 15.0], [10_000.0, 12_000.0], [3.5, 4.5])
         perf_cooling = ([10.0, 35.0], [11_000.0, 13_000.0], [5.5, 4.0])
-        V_candidates = [0.25, 0.30, 0.35] ./ 1000
 
         @testset "part-load degradation (Cd)" begin
             res0 = gshp_simulation(t, Qb, 4.0, 5.0, 10_000.0, 12_000.0, 1, xy, rb, H, D, ks, Cs, s,
@@ -455,77 +412,6 @@ using GroundSourceHeatPumpDesign
             @test res.COP_actual ≈ COP_ref rtol = 1e-2
         end
 
-        @testset "source-side mitigation (case 4)" begin
-            res0 = gshp_simulation(t, Qb, 4.0, 5.0, 10_000.0, 12_000.0, 1, xy, rb, H, D, ks, Cs, s,
-                ro, ri, kg, kp, kf, cf, ρf, μf, V, T0)
-            for Tlim_at in (:inlet, :outlet, :mean)
-                w = Tlim_at === :inlet ? 1.0 : Tlim_at === :outlet ? 0.0 : 0.5
-                T0_at = w .* res0.T_in .+ (1 - w) .* res0.T_out
-                Tlim = [minimum(T0_at) + 0.5, maximum(T0_at) - 0.5]
-                res = gshp_simulation(t, Qb, 4.0, 5.0, 10_000.0, 12_000.0, 1, xy, rb, H, D, ks, Cs,
-                    s, ro, ri, kg, kp, kf, cf, ρf, μf, V, T0; Tlim, Tlim_at)
-                T = w .* res.T_in .+ (1 - w) .* res.T_out
-                @test all(Tlim[1] - 1e-6 .<= T .<= Tlim[2] + 1e-6)
-                @test res.Qg .+ res.Qs_unmet ≈ res0.Qg               # shaved part, same sign
-                @test all(res.Qs_unmet .* res0.Qg .>= 0.0)
-                @test any(res.Qs_unmet .!= 0.0)
-            end
-            # Same with the COP/CAP curves (case 2 with Tlim)
-            Tlim = [minimum(res0.T_in) + 0.5, maximum(res0.T_in) - 0.5]
-            res = gshp_simulation(t, Qb, perf_heating, perf_cooling, 1, xy, rb, H, D, ks, Cs, s,
-                ro, ri, kg, kp, kf, cf, ρf, μf, V, T0; Tlim)
-            @test all(Tlim[1] - 1e-6 .<= res.T_in .<= Tlim[2] + 1e-6)
-            @test res.converged
-        end
-
-        @testset "non-stationary flow with COP curves (case 3b) and limits (case 5)" begin
-            res = gshp_simulation(t, Qb, perf_heating, perf_cooling, 1, xy, rb, H, D, ks, Cs, s, ro,
-                ri, kg, kp, kf, cf, ρf, μf, V_candidates, 4.0, T0)
-            @test res.converged
-            @test all(v -> v in V_candidates, res.V_t)
-            @test all(res.Qs_unmet .== 0.0)
-
-            # A single candidate reduces to the stationary case 2
-            res_ns = gshp_simulation(t, Qb, perf_heating, perf_cooling, 1, xy, rb, H, D, ks, Cs, s,
-                ro, ri, kg, kp, kf, cf, ρf, μf, [V], 4.0, T0)
-            res_s = gshp_simulation(t, Qb, perf_heating, perf_cooling, 1, xy, rb, H, D, ks, Cs, s,
-                ro, ri, kg, kp, kf, cf, ρf, μf, V, T0)
-            @test res_ns.T_out ≈ res_s.T_out
-
-            # Case 5: largest flow rate within T_margin of the limits, temperatures within limits
-            Tlim = [minimum(res.T_in) + 1.0, maximum(res.T_in) - 1.0]
-            res5 = gshp_simulation(t, Qb, perf_heating, perf_cooling, 1, xy, rb, H, D, ks, Cs, s,
-                ro, ri, kg, kp, kf, cf, ρf, μf, V_candidates, 4.0, T0; Tlim, T_margin = 0.5)
-            @test res5.converged
-            @test all(Tlim[1] - 1e-6 .<= res5.T_in .<= Tlim[2] + 1e-6)
-            near = (res5.T_in .< Tlim[1] + 0.5) .| (res5.T_in .> Tlim[2] - 0.5)
-            @test any(near) && any(res5.V_t[near] .== V_candidates[end])
-
-            # Same with fixed COP/CAP (case 3 with Tlim)
-            res5f = gshp_simulation(t, Qb, 4.0, 5.0, 10_000.0, 12_000.0, 1, xy, rb, H, D, ks, Cs, s,
-                ro, ri, kg, kp, kf, cf, ρf, μf, V_candidates, 4.0, T0; Tlim)
-            @test all(Tlim[1] - 1e-6 .<= res5f.T_in .<= Tlim[2] + 1e-6)
-        end
-
-        @testset "outlet g-function per flow rate" begin
-            @test_throws ArgumentError gshp_simulation(t, Qb, 4.0, 5.0, 10_000.0, 12_000.0, 1, xy,
-                rb, H, D, ks, Cs, s, ro, ri, kg, kp, kf, cf, ρf, μf, V_candidates, 4.0, T0;
-                outlet_model = :gfunction)
-            res_r = gshp_simulation(t, Qb, 4.0, 5.0, 10_000.0, 12_000.0, 1, xy, rb, H, D, ks, Cs, s,
-                ro, ri, kg, kp, kf, cf, ρf, μf, V_candidates, 4.0, T0)
-            res_t = gshp_simulation(t, Qb, 4.0, 5.0, 10_000.0, 12_000.0, 1, xy, rb, H, D, ks, Cs, s,
-                ro, ri, kg, kp, kf, cf, ρf, μf, V_candidates, 4.0, T0;
-                outlet_model = :gfunction, Cg = 2.2e6)
-            @test size(res_t.h_out) == size(res_r.h_out)
-            @test all(isfinite, res_t.T_out)
-            # Short-term fluid transit: the outlet reacts more slowly than with Rbe(V) only
-            @test all(res_t.h_out[1, :] .< res_r.h_out[1, :])
-            # The Rb* recalculation needs the resistance outlet model
-            @test_throws ArgumentError gshp_simulation(t, Qb, 4.0, 5.0, 10_000.0, 12_000.0, 1, xy,
-                rb, H, D, ks, Cs, s, ro, ri, kg, kp, kf, cf, ρf, μf, V_candidates, 4.0, T0;
-                outlet_model = :gfunction, Cg = 2.2e6, fluid = (:water, 100))
-        end
-
         @testset "Rb* recalculated at the fluid temperature (fluid keyword)" begin
             # Fluid properties given at T0: the first pass is the run without `fluid`
             res0 = gshp_simulation(t, Qb, 4.0, 5.0, 10_000.0, 12_000.0, 1, xy, rb, H, D, ks, Cs, s,
@@ -543,14 +429,10 @@ using GroundSourceHeatPumpDesign
                 T0; ΔR = zeros(length(t)))
             @test res_z.T_in ≈ res0.T_in
 
-            # Every case runs with `fluid` and converges
+            # Case 2 also runs with `fluid` and converges
             res2 = gshp_simulation(t, Qb, perf_heating, perf_cooling, 1, xy, rb, H, D, ks, Cs, s,
                 ro, ri, kg, kp, kf, cf, ρf, μf, V, T0; fluid = (:water, 100))
-            res5 = gshp_simulation(t, Qb, perf_heating, perf_cooling, 1, xy, rb, H, D, ks, Cs, s,
-                ro, ri, kg, kp, kf, cf, ρf, μf, V_candidates, 4.0, T0; fluid = (:water, 100),
-                Tlim = [res0.T_in[argmin(res0.T_in)] + 0.5, 100.0])
-            @test res2.n_iter_fluid <= 5 && res5.n_iter_fluid <= 5
-            @test all(res5.T_in .>= res0.T_in[argmin(res0.T_in)] + 0.5 - 1e-6)
+            @test res2.n_iter_fluid <= 5
         end
 
         @testset "pumping power" begin

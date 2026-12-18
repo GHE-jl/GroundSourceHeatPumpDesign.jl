@@ -12,7 +12,7 @@ and combining both into a minimal GSHP simulation.
 
 Manufacturer catalogs give capacity (CAP) and coefficient of performance (COP) as a function of
 the source (and sometimes load) entering fluid temperature (EFT). [`heat_pump_performance`](@ref)
-interpolates that table at an arbitrary operating temperature. See `script/script_COP.jl` for a
+interpolates that table at an arbitrary operating temperature. See `script/script_heat_pump.jl` for a
 runnable version of this section, including the 2D surface and a plotted paired-vector sweep.
 
 1D form — CAP/COP as a function of source EFT only:
@@ -107,23 +107,16 @@ resolution as small and local as it can:
   typically well under `max_iter=5` iterations (see `fNSCiter.m`'s identically-capped loop). This
   is *not* a full outer iteration over building-load-conversion, staging, etc.: only the
   Qg-EFT-COP link is resolved.
-- **Case 3** (non-stationary flow): the active flow rate at each time step is picked from the
-  ground load alone (never from the simulated temperature), so it stays a genuine single pass.
-  Case 3b adds case 2's COP/CAP curves.
-- **Case 4** (source-side mitigation): any case with `Tlim`, the ground load is shaved where the
-  fluid would leave the limits (a few correction passes, not a full outer iteration).
-- **Case 5**: case 3b with `Tlim`, the largest flow rate near the limits, then the mitigation.
 
-See the README's "Simulation cases" section for the details.
+See [Simulation cases](@ref) for the scripts and the options.
 
 [`gshp_simulation`](@ref) runs the whole pipeline — building load to ground load (capped at the
 installed capacity), then the ground response (g-function, effective borehole resistance, and
 stationary convolution, all from
 [`GroundHeatExchanger.jl`](https://github.com/GHE-jl/GroundHeatExchanger.jl)) — and reports the
-ground temperature entering (`T_in`) and leaving (`T_out`) the field, see the README's
-"Conventions" section for the nomenclature. It is one function name with multiple methods, one per
-case of increasing complexity (see the README's "Simulation cases" section for what's implemented
-and what's planned); within a case, a lower-complexity method takes an already-computed g-function
+ground temperature entering (`T_in`) and leaving (`T_out`) the field, see [Conventions](@ref)
+for the nomenclature. It is one function name with multiple methods, one per
+case of increasing complexity (see [Simulation cases](@ref)); within a case, a lower-complexity method takes an already-computed g-function
 and effective borehole resistance, and a higher one takes the field's raw geometry/soil/pipe inputs
 and computes them before delegating to the first — reuse the first directly when calling
 `gshp_simulation` repeatedly for the same field.
@@ -148,32 +141,17 @@ res = gshp_simulation(t, Qb, perf_heating, perf_cooling, n_HP,
     xy, rb, H, D, ks, Cs, s, ro, ri, kg, kp, kf, cf, ρf, μf, V, T0)
 ```
 
-Case 4, operating limits with source-side mitigation — see `script/script_gshp_4_mitigation.jl`.
-The limits are checked at the ground inlet `T_in` by default (`Tlim_at = :inlet`, the heat-pump
-LFT), and the shaved ground load is returned as `res.Qs_unmet`:
+In both cases, `Cd` adds the part-load degradation, and `fluid = (:water, 100)` (or e.g.
+`(:MPG, 20)`) recalculates the effective borehole resistance at the mean fluid temperature:
 
 ```julia
-res = gshp_simulation(t, Qb, 3.8, 4.7, 12_000.0, 13_000.0, n_HP,
-    xy, rb, H, D, ks, Cs, s, ro, ri, kg, kp, kf, cf, ρf, μf, V, T0; Tlim = [1.0, 30.0])
-```
-
-Case 5, everything together — see `script/script_gshp_5_all.jl`. The flow rate per borehole is
-picked among `V_candidates` to target `ΔT_target` between the inlet and outlet, and `Cd` adds the
-part-load degradation:
-
-```julia
-V_candidates = [25.0, 30.0, 35.0] ./ 60_000 # m3/s per borehole
 res = gshp_simulation(t, Qb, perf_heating, perf_cooling, n_HP,
-    xy, rb, H, D, ks, Cs, s, ro, ri, kg, kp, kf, cf, ρf, μf, V_candidates, 2.5, T0;
-    Cd = 0.15, Tlim = [1.0, 30.0], T_margin = 1.0)
+    xy, rb, H, D, ks, Cs, s, ro, ri, kg, kp, kf, cf, ρf, μf, V, T0;
+    Cd = 0.15, fluid = (:water, 100))
 ```
 
-Adding `fluid = (:water, 100)` (or e.g. `(:MPG, 20)`) recalculates the effective borehole
-resistance at the mean fluid temperature, as in `script/script_gshp_5_all.jl`.
-
-`res` is a named tuple (`Qg`, `Qb_hp`, `Qb_unmet`, `Qs_unmet`, `T_in`, `T_out`, `n_active`,
-`COP_actual`, `Rbe`, `g`, `P_pump`, `n_iter_fluid`, plus `n_iter`/`converged` for the curve-based
-cases and `V_t`/`h_out` for the non-stationary ones). [`report_gshp_simulation`](@ref) then
+`res` is a named tuple (`Qg`, `Qb_hp`, `Qb_unmet`, `T_in`, `T_out`, `n_active`, `COP_actual`,
+`Rbe`, `g`, `P_pump`, `n_iter_fluid`, plus `n_iter`/`converged` for the curve-based case). [`report_gshp_simulation`](@ref) then
 summarizes the operating-temperature-limit exceedances, long-term ground temperature drift,
 energy/peak-power use, electricity, ground load imbalance and seasonal performance factors, as in
 the scripts above:
